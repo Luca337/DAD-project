@@ -19,19 +19,36 @@ class TournamentController extends Controller
         private EloService $eloService
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $userId = auth('sanctum')->id();
+
         $tournaments = Tournament::withCount('participants')
-            ->with('winner:id,name')
+            ->with(['participants:id,name,rank', 'winner:id,name'])
             ->orderByDesc('created_at')
             ->paginate(15);
+
+        $tournaments->getCollection()->transform(function (Tournament $tournament) use ($userId) {
+            $tournament->is_registered = $userId
+                ? $tournament->participants->contains('id', $userId)
+                : false;
+            return $tournament;
+        });
 
         return response()->json($tournaments);
     }
 
     public function show(Tournament $tournament): JsonResponse
     {
-        $tournament->load(['participants:id,name,rank', 'winner:id,name,rank']);
+        $userId = auth('sanctum')->id();
+
+        $tournament->loadCount('participants')
+            ->load(['participants:id,name,rank', 'winner:id,name,rank']);
+
+        $tournament->is_registered = $userId
+            ? $tournament->participants->contains('id', $userId)
+            : false;
+
         return response()->json($tournament);
     }
 
@@ -55,7 +72,7 @@ class TournamentController extends Controller
 
         return response()->json([
             'message' => 'Torneio criado com sucesso.',
-            'tournament' => $tournament,
+            'tournament' => $tournament->loadCount('participants'),
         ], 201);
     }
 
@@ -71,7 +88,7 @@ class TournamentController extends Controller
             return response()->json(['message' => 'Já estás inscrito neste torneio.'], 422);
         }
 
-        if ($tournament->participants()->count() >= $tournament->max_players) {
+        if ($tournament->participants()->count() >= (int) $tournament->max_players) {
             return response()->json(['message' => 'O torneio já atingiu o limite máximo de jogadores.'], 422);
         }
 
@@ -97,15 +114,22 @@ class TournamentController extends Controller
                 'payment_reference' => "TOURNAMENT:{$tournament->id}",
             ]);
 
-            if ($tournament->participants()->count() === $tournament->max_players) {
+            if ($tournament->participants()->count() >= (int) $tournament->max_players) {
                 $this->startTournamentBracket($tournament);
             }
         });
 
+        $updatedTournament = $tournament->fresh()
+            ->loadCount('participants')
+            ->load(['participants:id,name,rank', 'winner:id,name']);
+        $updatedTournament->is_registered = true;
+
         return response()->json([
-            'message' => 'Inscrição no torneio efetuada com sucesso.',
+            'message' => $updatedTournament->status === 'in_progress'
+                ? 'Inscrição efetuada! O torneio atingiu o máximo de jogadores e começou.'
+                : 'Inscrição no torneio efetuada com sucesso.',
             'current_balance' => (float) $wallet->fresh()->balance,
-            'tournament' => $tournament->fresh()->load('participants:id,name,rank'),
+            'tournament' => $updatedTournament,
         ], 201);
     }
 
@@ -206,7 +230,7 @@ class TournamentController extends Controller
             'message' => $tournament->fresh()->status === 'completed'
                 ? 'Torneio concluído e prémios distribuídos!'
                 : 'Resultado registado e vencedor avançou no bracket.',
-            'tournament' => $tournament->fresh()->load(['participants:id,name,rank', 'winner:id,name']),
+            'tournament' => $tournament->fresh()->loadCount('participants')->load(['participants:id,name,rank', 'winner:id,name']),
         ]);
     }
 
@@ -238,7 +262,7 @@ class TournamentController extends Controller
 
         return response()->json([
             'message' => 'Torneio cancelado e inscrições reembolsadas.',
-            'tournament' => $tournament->fresh(),
+            'tournament' => $tournament->fresh()->loadCount('participants'),
         ]);
     }
 

@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: api
-          image: registry-172.22.21.115.sslip.io/dad-group-29/api:v1.2.0
+          image: registry-172.22.21.115.sslip.io/dad-group-29/api:v1.2.1
           ports:
             - containerPort: 80
           env:

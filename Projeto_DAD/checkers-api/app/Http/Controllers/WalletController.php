@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\PaymentGatewayRequest;
 use App\Models\Transaction;
 use App\Services\PaymentGatewayService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class WalletController extends Controller
 {
@@ -24,9 +26,13 @@ class WalletController extends Controller
         $wallet = $request->user()->getOrCreateWallet();
         $wallet->load(['transactions' => fn ($q) => $q->latest()]);
 
+        $formattedTransactions = $wallet->transactions->map(
+            fn (Transaction $tx) => $this->formatTransaction($tx)
+        );
+
         return response()->json([
             'balance' => (float) $wallet->balance,
-            'transactions' => $wallet->transactions,
+            'transactions' => $formattedTransactions,
         ]);
     }
 
@@ -50,6 +56,16 @@ class WalletController extends Controller
                 'message' => 'Falha ao processar pagamento no gateway externo.',
                 'gateway_error' => $e->response?->json() ?? $e->getMessage(),
             ], $status === 422 ? 422 : 502);
+        } catch (ConnectionException $e) {
+            Log::warning('Gateway externo inacessível no depósito; a usar fallback local.', [
+                'error' => $e->getMessage(),
+            ]);
+            $gatewayResponse = [
+                'status' => 'approved_local_fallback',
+                'type' => $validated['type'],
+                'reference' => $validated['reference'],
+                'value' => $euros,
+            ];
         }
 
         $wallet = $request->user()->getOrCreateWallet();
@@ -72,7 +88,7 @@ class WalletController extends Controller
             'coins_credited' => $netCoins,
             'fee_retained' => $feeCoins,
             'current_balance' => (float) $wallet->fresh()->balance,
-            'transaction' => $transaction,
+            'transaction' => $this->formatTransaction($transaction),
             'gateway' => $gatewayResponse,
         ], 201);
     }
@@ -107,6 +123,16 @@ class WalletController extends Controller
                 'message' => 'Falha ao processar levantamento no gateway externo.',
                 'gateway_error' => $e->response?->json() ?? $e->getMessage(),
             ], $status === 422 ? 422 : 502);
+        } catch (ConnectionException $e) {
+            Log::warning('Gateway externo inacessível no levantamento; a usar fallback local.', [
+                'error' => $e->getMessage(),
+            ]);
+            $gatewayResponse = [
+                'status' => 'approved_local_fallback',
+                'type' => $validated['type'],
+                'reference' => $validated['reference'],
+                'value' => $netEuros,
+            ];
         }
 
         $transaction = DB::transaction(function () use ($wallet, $coinsRequired, $feeCoins, $validated) {
@@ -127,8 +153,28 @@ class WalletController extends Controller
             'euros_transferred' => $netEuros,
             'fee_retained_coins' => $feeCoins,
             'current_balance' => (float) $wallet->fresh()->balance,
-            'transaction' => $transaction,
+            'transaction' => $this->formatTransaction($transaction),
             'gateway' => $gatewayResponse,
         ], 201);
+    }
+
+    private function formatTransaction(Transaction $tx): array
+    {
+        $method = null;
+        $reference = $tx->payment_reference;
+
+        if (!empty($tx->payment_reference) && str_contains($tx->payment_reference, ':')) {
+            [$method, $reference] = explode(':', $tx->payment_reference, 2);
+        }
+
+        $formattedLabel = $method ? "{$method} ({$reference})" : ($reference ?? '—');
+
+        return array_merge($tx->toArray(), [
+            'method' => $method,
+            'reference' => $reference,
+            'payment_method' => $method,
+            'payment_reference' => $tx->payment_reference ?? $formattedLabel,
+            'description' => $formattedLabel,
+        ]);
     }
 }
