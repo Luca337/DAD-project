@@ -29,6 +29,8 @@ spec:
               value: "sqlite"
             - name: PAYMENT_GATEWAY_URL
               value: "https://dad-payments-api.vercel.app"
+            - name: GAME_SERVER_SECRET
+              value: "dad-game-server-secret"
 ---
 apiVersion: v1
 kind: Service

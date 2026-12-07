@@ -18,7 +18,13 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'is_blocked',
+        'blocked_at',
         'rank',
+        'games_played',
+        'wins',
+        'losses',
+        'draws',
     ];
 
     protected $hidden = [
@@ -31,8 +37,24 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_blocked' => 'boolean',
+            'blocked_at' => 'datetime',
             'rank' => 'integer',
+            'games_played' => 'integer',
+            'wins' => 'integer',
+            'losses' => 'integer',
+            'draws' => 'integer',
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === 'admin';
+    }
+
+    public function isBlocked(): bool
+    {
+        return (bool) $this->is_blocked;
     }
 
     public function wallet(): HasOne

@@ -14,11 +14,18 @@ class PaymentGatewayRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->has('type')) {
-            $this->merge(['type' => strtoupper(trim((string) $this->input('type')))]);
+        $type = $this->has('type') ? strtoupper(trim((string) $this->input('type'))) : null;
+
+        if ($type !== null) {
+            $this->merge(['type' => $type]);
         }
+
         if ($this->has('reference')) {
-            $this->merge(['reference' => trim((string) $this->input('reference'))]);
+            $reference = trim((string) $this->input('reference'));
+            if ($type === 'IBAN') {
+                $reference = strtoupper(preg_replace('/\s+/', '', $reference) ?? $reference);
+            }
+            $this->merge(['reference' => $reference]);
         }
     }
 

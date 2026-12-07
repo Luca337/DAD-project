@@ -10,8 +10,8 @@ class IsAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // Verifica se o utilizador está autenticado e se o seu papel é 'admin'
-        if ($request->user() && $request->user()->role === 'admin') {
+        // Verifica se o utilizador está autenticado, não está bloqueado e é 'admin'
+        if ($request->user() && !$request->user()->isBlocked() && $request->user()->isAdmin()) {
             return $next($request);
         }
 

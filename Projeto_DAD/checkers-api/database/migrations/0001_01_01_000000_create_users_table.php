@@ -18,11 +18,17 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             
-            // Adiciona esta linha para gerir os papéis (ex: 'player' ou 'admin')
+            // Papéis ('player' ou 'admin') e estado da conta
             $table->enum('role', ['player', 'admin'])->default('player');
-            
-            // Adiciona esta linha para o ranking competitivo
-            $table->integer('rank')->default(0); 
+            $table->boolean('is_blocked')->default(false);
+            $table->timestamp('blocked_at')->nullable();
+
+            // Ranking competitivo e estatísticas de partidas
+            $table->integer('rank')->default(1000);
+            $table->unsignedInteger('games_played')->default(0);
+            $table->unsignedInteger('wins')->default(0);
+            $table->unsignedInteger('losses')->default(0);
+            $table->unsignedInteger('draws')->default(0);
             
             $table->rememberToken();
             $table->timestamps();

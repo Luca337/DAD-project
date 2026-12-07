@@ -35,7 +35,11 @@ return [
         ],
     ],
     'payment_gateway' => [
-    'url' => env('PAYMENT_GATEWAY_URL', 'https://dad-payments-api.vercel.app'),
-],
+        'url' => env('PAYMENT_GATEWAY_URL', 'https://dad-payments-api.vercel.app'),
+    ],
+
+    'game_server' => [
+        'secret' => env('GAME_SERVER_SECRET', 'dad-game-server-secret'),
+    ],
 
 ];
