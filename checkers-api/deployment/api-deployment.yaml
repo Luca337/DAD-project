@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: laravel-app
+  namespace: dad-group-29
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: laravel-app
+  template:
+    metadata:
+      labels:
+        app: laravel-app
+    spec:
+      containers:
+        - name: api
+          image: registry-172.22.21.115.sslip.io/dad-group-29/api:v1.2.1
+          ports:
+            - containerPort: 80
+          env:
+            - name: APP_KEY
+              value: "base64:jr126r2sEJ9YYeIwbcN+RDUwsLiNCEk7ytARlFfh4zo="
+            - name: APP_ENV
+              value: "local"
+            - name: APP_DEBUG
+              value: "true"
+            - name: DB_CONNECTION
+              value: "sqlite"
+            - name: PAYMENT_GATEWAY_URL
+              value: "https://dad-payments-api.vercel.app"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: laravel-service
+  namespace: dad-group-29
+spec:
+  selector:
+    app: laravel-app
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: laravel-ingress
+  namespace: dad-group-29
+spec:
+  rules:
+    - host: api-dad-group-29-172.22.21.253.sslip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: laravel-service
+                port:
+                  number: 80
